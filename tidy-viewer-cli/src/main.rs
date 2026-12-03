@@ -9,7 +9,7 @@ use parquet::file::reader::{FileReader, SerializedFileReader};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use structopt::StructOpt;
+use structopt::{clap::ArgMatches, StructOpt};
 
 // Inline modules (formerly tidy_viewer_core)
 mod datatype;
@@ -53,8 +53,7 @@ use std::convert::TryInto;
         * Windows: {FOLDERID_RoamingAppData}\\tv.toml
 
         ## ==Tidy-Viewer Config Example==
-        ## Remove the first column of comments for valid toml file
-        ## All fields must be defined. Partial files will not be read.
+        ## Uncomment the settings you want to change. Omitted settings use their defaults.
         ## The delimiter separating the columns. [default: ,]
         #delimiter = \",\"
         ## Add a title to your tv. Example \'Test Data\' [default: NA (\"\")]
@@ -290,7 +289,8 @@ fn main() {
         },
     };
     // load cli args
-    let opt = Cli::from_args();
+    let args = Cli::clap().get_matches();
+    let opt = Cli::from_clap(&args);
 
     // print helpful config details
     if opt.config_details {
@@ -520,9 +520,7 @@ fn main() {
         panic!("sigfig range must be between 3 and 7")
     };
     let debug_mode: bool = opt.debug_mode;
-    let is_title_defined: bool = opt.title.chars().count() > 0;
-    let is_footer_defined: bool = opt.title.chars().count() > 0;
-    let is_row_display_defined: bool = opt.row_display != 25;
+    let is_row_display_defined = args.occurrences_of("row-display") > 0;
     let is_tty: bool = atty::is(atty::Stream::Stdout);
     let is_force_color: bool = opt.force_color;
     let is_no_dimensions: bool = opt.no_dimensions;
@@ -561,26 +559,14 @@ fn main() {
             (None, true) => opt.max_decimal_width,
         };
 
-    let title_option: &String = match (&config.title, &is_title_defined) {
-        (Some(ref x), false) => x,
-        (Some(_x), true) => &opt.title,
-        (None, false) => &opt.title,
-        (None, true) => &opt.title,
-    };
-
-    let footer_option: &String = match (&config.footer, &is_footer_defined) {
-        (Some(ref x), false) => x,
-        (Some(_x), true) => &opt.footer,
-        (None, false) => &opt.footer,
-        (None, true) => &opt.footer,
-    };
-
-    let row_display_option: &usize = match (&config.number, &is_footer_defined) {
-        (Some(ref x), false) => x,
-        (Some(_x), true) => &opt.row_display,
-        (None, false) => &opt.row_display,
-        (None, true) => &opt.row_display,
-    };
+    let title_option = cli_or_config(&args, "title", opt.title.as_str(), config.title.as_deref());
+    let footer_option = cli_or_config(
+        &args,
+        "footer",
+        opt.footer.as_str(),
+        config.footer.as_deref(),
+    );
+    let row_display_option = cli_or_config(&args, "row-display", opt.row_display, config.number);
 
     // nord
     let nord_meta_color: [u8; 3] = [143, 188, 187];
@@ -614,28 +600,24 @@ fn main() {
     let solarized_neg_num_color: [u8; 3] = [42, 161, 152];
 
     // user args
-    let lower_column_width_defined: bool = opt.lower_column_width != 2;
-    let upper_column_width_defined: bool = opt.lower_column_width != 20;
-    let lower_column_width: usize = match (&config.lower_column_width, &lower_column_width_defined)
-    {
-        (Some(ref x), false) => *x,
-        (Some(_x), true) => opt.lower_column_width,
-        (None, false) => opt.lower_column_width,
-        (None, true) => opt.lower_column_width,
-    };
+    let lower_column_width = cli_or_config(
+        &args,
+        "lower-column-width",
+        opt.lower_column_width,
+        config.lower_column_width,
+    );
     let lower_column_width: usize = if lower_column_width < 2 {
         panic!("lower-column-width must be larger than 2")
     } else {
         lower_column_width
     };
 
-    let upper_column_width: usize = match (&config.upper_column_width, &upper_column_width_defined)
-    {
-        (Some(ref x), false) => *x,
-        (Some(_x), true) => opt.upper_column_width,
-        (None, false) => opt.upper_column_width,
-        (None, true) => opt.upper_column_width,
-    };
+    let upper_column_width = cli_or_config(
+        &args,
+        "upper-column-width",
+        opt.upper_column_width,
+        config.upper_column_width,
+    );
     let upper_column_width = if upper_column_width <= lower_column_width {
         panic!("upper-column-width must be larger than lower-column-width")
     } else {
@@ -1180,7 +1162,7 @@ fn main() {
     }
 
     // title
-    if !is_na(&title_option.clone()) {
+    if !is_na(title_option) {
         let _ = match stdout!("{: >6}  ", "") {
             Ok(_) => Ok(()),
             Err(e) => match e.kind() {
@@ -1467,7 +1449,7 @@ fn main() {
     }
 
     // footer
-    if !is_na(&footer_option.clone()) {
+    if !is_na(footer_option) {
         let _ = match stdout!("{: >6}  ", "") {
             Ok(_) => Ok(()),
             Err(e) => match e.kind() {
@@ -1505,6 +1487,14 @@ fn main() {
         },
     };
 } // end main
+
+fn cli_or_config<T>(args: &ArgMatches<'_>, name: &str, cli: T, configured: Option<T>) -> T {
+    if args.occurrences_of(name) == 0 {
+        configured.unwrap_or(cli)
+    } else {
+        cli
+    }
+}
 
 fn get_color_from_config(a: &toml::value::Array) -> [u8; 3] {
     let i32_array: [u8; 3] = a
@@ -2755,5 +2745,65 @@ mod tests {
                 println!("Arrow test file not found: {}", file_path);
             }
         }
+    }
+
+    #[test]
+    fn test_display_options_use_config_when_flags_are_omitted() {
+        let args = Cli::clap().get_matches_from_safe(&["tv"]).unwrap();
+        let opt = Cli::from_clap(&args);
+        assert_eq!(
+            cli_or_config(&args, "title", opt.title.as_str(), Some("title")),
+            "title"
+        );
+        assert_eq!(
+            cli_or_config(&args, "footer", opt.footer.as_str(), Some("footer")),
+            "footer"
+        );
+        assert_eq!(
+            cli_or_config(&args, "row-display", opt.row_display, Some(3)),
+            3
+        );
+        assert_eq!(
+            cli_or_config(
+                &args,
+                "upper-column-width",
+                opt.upper_column_width,
+                Some(10)
+            ),
+            10
+        );
+    }
+
+    #[test]
+    fn test_explicit_display_defaults_override_config() {
+        let args = Cli::clap()
+            .get_matches_from_safe(&["tv", "--footer", "NA", "-n", "25", "-l", "2", "-u", "20"])
+            .unwrap();
+        let opt = Cli::from_clap(&args);
+        assert_eq!(
+            cli_or_config(&args, "title", opt.title.as_str(), Some("title")),
+            "title"
+        );
+        assert_eq!(
+            cli_or_config(&args, "footer", opt.footer.as_str(), Some("footer")),
+            "NA"
+        );
+        assert_eq!(
+            cli_or_config(&args, "row-display", opt.row_display, Some(3)),
+            25
+        );
+        assert_eq!(
+            cli_or_config(&args, "lower-column-width", opt.lower_column_width, Some(5)),
+            2
+        );
+        assert_eq!(
+            cli_or_config(
+                &args,
+                "upper-column-width",
+                opt.upper_column_width,
+                Some(10)
+            ),
+            20
+        );
     }
 }

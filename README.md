@@ -347,9 +347,9 @@ For information on dotfile configuration see `tv --help`. This allows users to s
 
 > Yes, solorized light is added out of the box. This was added in version `1.4.6`. You may also define your own themes in the config.
 
-* The `~/.config/tv.toml` file is having no effect on the output. What am I doing wrong?
+* How can I tell whether `tv.toml` was loaded?
 
-> Every key/value pair must exist or the toml will not be read. If even one key/value is missing then the config will not work.
+> Save `tv.toml` in the platform-specific location listed by `tv --help`. Run `tv --config-details` to see which values were loaded. Omitted settings use their defaults, and an invalid TOML file falls back to the defaults.
 
 * It would be nice to be able to scroll vertically/horizontally through tall/wide csv file. Does `tv` allow for this functionality?
 
@@ -379,8 +379,7 @@ Tidy Viewer (tv) is a csv pretty printer that uses column styling to maximize vi
         * Windows: {FOLDERID_RoamingAppData}\tv.toml
 
         ## ==Tidy-Viewer Config Example==
-        ## Remove the first column of comments for valid toml file
-        ## All fields must be defined. Partial files will not be read.
+        ## Uncomment the settings you want to change. Omitted settings use their defaults.
         ## The delimiter separating the columns. [default: ,]
         #delimiter = ","
         ## Add a title to your tv. Example 'Test Data' [default: NA ("")]
