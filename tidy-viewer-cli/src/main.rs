@@ -162,7 +162,8 @@ struct Cli {
         short = "g",
         long = "sigfig",
         default_value = "3",
-        help = "Significant Digits. Default 3. Max is 7"
+        parse(try_from_str = parse_sigfig),
+        help = "Significant digits from 1 to 7"
     )]
     sigfig: i64,
     #[structopt(
@@ -231,6 +232,14 @@ struct Cli {
 
     #[structopt(name = "FILE", parse(from_os_str), help = "File to process")]
     file: Option<PathBuf>,
+}
+
+fn parse_sigfig(value: &str) -> Result<i64, &'static str> {
+    value
+        .parse::<i64>()
+        .ok()
+        .filter(|digits| (1..=7).contains(digits))
+        .ok_or("significant digits must be an integer from 1 to 7")
 }
 
 fn main() {
@@ -514,11 +523,7 @@ fn main() {
 
     let term_tuple: (u16, u16) = size().unwrap();
     let color_option = opt.color;
-    let sigfig: i64 = if opt.sigfig >= 3 && opt.sigfig <= 7 {
-        opt.sigfig
-    } else {
-        panic!("sigfig range must be between 3 and 7")
-    };
+    let sigfig = opt.sigfig;
     let debug_mode: bool = opt.debug_mode;
     let is_title_defined: bool = opt.title.chars().count() > 0;
     let is_footer_defined: bool = opt.title.chars().count() > 0;
@@ -2263,6 +2268,25 @@ fn read_csv_streaming(file_path: &PathBuf, max_rows: usize) -> FileProcessResult
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_sigfig_cli_range() {
+        let default = Cli::from_iter_safe(&["tv"]).unwrap();
+        assert_eq!(default.sigfig, 3);
+        for digits in 1..=7 {
+            let flag = format!("--sigfig={digits}");
+            let options = Cli::from_iter_safe(&["tv", &flag]).unwrap();
+            assert_eq!(options.sigfig, digits);
+        }
+        for flag in ["--sigfig=-1", "--sigfig=0", "--sigfig=8", "--sigfig=abc"] {
+            let error = Cli::from_iter_safe(&["tv", flag])
+                .err()
+                .expect("invalid precision");
+            assert!(error
+                .message
+                .contains("significant digits must be an integer from 1 to 7"));
+        }
+    }
 
     #[test]
     // fn test_is_logical() {

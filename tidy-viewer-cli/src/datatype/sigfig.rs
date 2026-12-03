@@ -107,9 +107,22 @@ fn get_rhs(x: f64) -> f64 {
 //}
 
 pub fn get_final_string(x: f64, lhs: f64, rhs: f64, neg: bool, sigfig: i64) -> String {
+    let low_precision = matches!(sigfig, 1 | 2);
+    if low_precision && !x.is_finite() {
+        return x.to_string();
+    }
+
     if lhs.abs() + rhs.abs() == 0.0 {
         "0".to_string()
     } else if lhs == 0.0 {
+        if low_precision {
+            let places = (sigfig - 1 - x.abs().log10().floor() as i64) as usize;
+            let rounded = format!("{x:.places$}");
+            return rounded
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+                .to_string();
+        }
         //n = ((floor(log10(abs(x))) + 1 - sigfig)
         //r =(10^n) * round(x / (10^n))
         let n = x.abs().log10().floor() + 1.0 - sigfig as f64;
@@ -199,6 +212,15 @@ pub fn get_final_string(x: f64, lhs: f64, rhs: f64, neg: bool, sigfig: i64) -> S
         let vec: Vec<&str> = split.collect();
         let len_to_take_lhs = vec[0].len(); // point -> +1 to sigfig
         total_string[..len_to_take_lhs].to_string()
+    } else if sigfig == 2 {
+        let rounded = format!("{x:.1}");
+        let integer = rounded.split('.').next().unwrap_or(&rounded);
+        // Rounding can carry into the integer part, leaving only the decimal point.
+        if integer.trim_start_matches('-').len() >= 2 {
+            format!("{integer}.")
+        } else {
+            rounded
+        }
     } else if neg {
         //concatonate:
         //(-)
@@ -247,6 +269,28 @@ pub fn get_final_string(x: f64, lhs: f64, rhs: f64, neg: bool, sigfig: i64) -> S
         } else {
             total_string[..len_to_take].to_string()
         }
+    }
+}
+
+#[test]
+fn test_one_and_two_significant_digits() {
+    for (val, sigfig, expected) in [
+        (0.0, 1, "0"),
+        (f64::NAN, 1, "NaN"),
+        (f64::NAN, 2, "NaN"),
+        (f64::NEG_INFINITY, 1, "-inf"),
+        (f64::INFINITY, 2, "inf"),
+        (12345.0, 1, "12345"),
+        (-123.45, 2, "-123."),
+        (1.2345, 1, "1."),
+        (-1.2345, 2, "-1.2"),
+        (9.96, 2, "10."),
+        (-9.96, 2, "-10."),
+        (0.012345, 2, "0.012"),
+        (-0.000012345, 2, "-0.000012"),
+        (0.999, 2, "1"),
+    ] {
+        assert_eq!(DecimalSplits { val, sigfig }.final_string(), expected);
     }
 }
 
