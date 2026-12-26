@@ -357,6 +357,14 @@ For information on dotfile configuration see `tv --help`. This allows users to s
 > To extend to the full csv width and length and keep color try the following `tv diamonds.csv -ea | less -SR`
 > To extend to the full csv width and length and remove all color try the following `tv diamonds.csv -e | less -S`
 
+To keep column names visible as you page down and row numbers visible as you scroll sideways, use a version of `less` that supports `--header`:
+
+```sh
+tv diamonds.csv -ea | less -SR --header=3,8
+```
+
+With the default layout, `3` pins the blank line, dimensions and column names. The `8` pins the six-character row number and two spaces. Increase it if the row numbers need more than six digits. Keep `-a` so `tv` prints row numbers when piped, and use `-R` so `less` displays the colors.
+
 # Help
 
 `tv --help`
